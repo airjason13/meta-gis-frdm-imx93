@@ -25,6 +25,8 @@ SRC_URI += "file://imx93-gis-frdm-dsi.dts \
             file://0008-drm-panel-simple-Add-JBD4040-60Hz-and-30Hz-modes.patch \
             file://0009-add-jbd4040-panel-driver.patch \
             file://0010-i3c-svc-fix-legacy-i2c-repeated-start-and-odhpp-for-it6263.patch \
+            file://0011-i3c-svc-enable-hot-join-and-keep-master-active-for-stm32.patch \
+            file://0012-i3c-master-svc-fix-open-drain-high-period-and-clock-stall.patch \
             file://imx93-gis-frdm-jbd4020.dts \
             file://imx93-gis-sdmb-jbd4020.dts \
             file://imx93-gis-sdmb-jbd4040.dts \
