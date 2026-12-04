@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Copyright 2026 GIS / JBD
+ * Device Tree for NXP i.MX93 SDMB with JBD2520 Roadrunner II Projector
+ */
+
+#include "imx93-gis-sdmb.dts"
+
+&lvds_bridge {
+	status = "disabled";
+};
+
+&ldb {
+	status = "disabled";
+};
+
+&ldb_phy {
+	status = "disabled";
+};
+
+&dphy {
+	status = "okay";
+};
+
+&dsi {
+    status = "okay";
+
+    ports {
+        port@1 {
+            reg = <1>;
+
+            dsi_to_panel: endpoint {
+                remote-endpoint = <&panel_to_dsi>;
+            };
+        };
+    };
+
+    panel@0 {
+        reg = <0>;
+        compatible = "gis,jbd2520";
+
+        ports {
+            port@1 {
+                panel_to_dsi: endpoint {
+                    remote-endpoint = <&dsi_to_panel>;
+                };
+            };
+        };
+    };
+};
+
+&lcdif {
+	assigned-clock-rates =  <480000000>, 
+				<35306000>, 
+ 				<400000000>, 
+				<133333333>;
+        status = "okay";
+};
+
+&lpi2c3 {
+        #address-cells = <1>;
+        #size-cells = <0>;
+        status = "okay";
+
+        /* JBD2520 廣播位址 (Global ID: 0x50) */
+        jbd2520: panel_broadcast@50 {
+                compatible = "gis,jbd2520_i2c";
+                reg = <0x50>;
+                status = "okay";
+
+                pinctrl-names = "default";
+                pinctrl-0 = <&pinctrl_jbdpmic>;
+
+                /* 電源與復位控制引腳 (對應 GPIO2) */
+                avdd-gpios  = <&gpio2 3 GPIO_ACTIVE_HIGH>;   /* 1.2V 正壓開關 */
+                avee-gpios  = <&gpio2 4 GPIO_ACTIVE_HIGH>;   /* -2.2V 負壓開關 (初期除錯先於驅動內註解) */
+                reset-gpios = <&gpio2 24 GPIO_ACTIVE_LOW>;  /* RESX 復位引腳 (Active Low) */
+                 
+        	regmap {
+            		rdid@04 {
+                		reg = <0x04>;
+                		bitmask = <0x00ffffff>;
+                		label = "rdid";
+            		};
+            		power_mode@0a {
+                		reg = <0x0a>;
+                		bitmask = <0x000000ff>;
+                		label = "power_mode";
+            		};
+            		image_mode@0d {
+                		reg = <0x0d>;
+                		bitmask = <0x000000ff>;
+                		label = "image_mode";
+            		};
+            		brightness@ba {
+                		reg = <0xba>;
+                		bitmask = <0x0000000f>;
+                		label = "brightness";
+            		};
+            		temperature@d8 {
+                		reg = <0xd8>;
+                		bitmask = <0x000000ff>;
+                		label = "temperature";
+            		};
+                        fps@be {
+                                reg = <0xbe>;
+                                bitmask = <0x00000007>;
+                                label = "fps"; 
+                        };
+        	};
+        };
+
+        /* JBD2520 獨立色彩模組節點 (0x51: Red, 0x52: Green, 0x53: Blue) */
+    	panel_r@51 {
+        	compatible = "gis,jbd2520_i2c_dummy";
+                reg = <0x51>;
+                status = "okay";
+    	};
+    	panel_g@52 {
+        	compatible = "gis,jbd2520_i2c_dummy";
+                reg = <0x52>;
+                status = "okay";
+    	};
+    	panel_b@53 {
+                compatible = "gis,jbd2520_i2c_dummy";
+                reg = <0x53>;
+                status = "okay";
+    	};
+};
+
+&iomuxc {
+    pinctrl_jbdpmic: jbdpmicgrp {
+        fsl,pins = <
+            MX93_PAD_GPIO_IO03__GPIO2_IO03 	0x40000041
+            MX93_PAD_GPIO_IO04__GPIO2_IO04 	0x40000041
+            MX93_PAD_GPIO_IO24__GPIO2_IO24 	0x40000041
+        >;
+    };
+};

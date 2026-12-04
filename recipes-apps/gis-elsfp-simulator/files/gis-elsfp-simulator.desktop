@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GIS ELSFP Host Simulator
+Comment=GIS Optical Switch Host ELSFP Tactical Controller (CMIS 5.4 / MIPI I3C & I2C)
+Exec=/usr/bin/run_gis_elsfp_simulator.sh
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Development;Utility;

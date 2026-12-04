@@ -2,6 +2,10 @@ SUMMARY = "All fonts packages "
 PR = "r6"
 
 
+# Must be set BEFORE `inherit packagegroup` so packagegroup.bbclass does not inherit `allarch`
+# (required because glib-2.0-dev, glibc-dev, libgcc-dev get dynamically renamed under package_deb)
+PACKAGE_ARCH = "${TUNE_PKGARCH}"
+
 inherit packagegroup features_check
 
 
@@ -84,6 +88,14 @@ RDEPENDS:${PN} = " \
     wireplumber \
     pipewire-media-session \
     alsa-utils \
+    i3c-tool \
 "
 
-PACKAGE_ARCH = "${TUNE_PKGARCH}"
+# DemuraCore (pyARGlassesDemo) runtime GStreamer plugin build dependencies (pkg-config + gcc -> libgstdemura.so)
+RDEPENDS:${PN}:append = " \
+    gstreamer1.0-dev \
+    glib-2.0-dev \
+    packagegroup-core-buildessential \
+    glibc-dev \
+    libgcc-dev \
+"

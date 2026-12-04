@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=EVA I3C Test Terminal
+Comment=NERV Evangelion Tactical I3C Bus Diagnostic Terminal for i.MX93 and STM32
+Exec=/usr/bin/run_eva_i3c_test.sh
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Development;Utility;

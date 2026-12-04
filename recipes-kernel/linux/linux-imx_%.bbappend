@@ -25,8 +25,6 @@ SRC_URI += "file://imx93-gis-frdm-dsi.dts \
             file://0008-drm-panel-simple-Add-JBD4040-60Hz-and-30Hz-modes.patch \
             file://0009-add-jbd4040-panel-driver.patch \
             file://0010-i3c-svc-fix-legacy-i2c-repeated-start-and-odhpp-for-it6263.patch \
-            file://0011-i3c-svc-enable-hot-join-and-keep-master-active-for-stm32.patch \
-            file://0012-i3c-master-svc-fix-open-drain-high-period-and-clock-stall.patch \
             file://imx93-gis-frdm-jbd4020.dts \
             file://imx93-gis-sdmb-jbd4020.dts \
             file://imx93-gis-sdmb-jbd4040.dts \
@@ -39,6 +37,12 @@ SRC_URI += "file://imx93-gis-frdm-dsi.dts \
             file://imx93-gis-sdmb.dts \
             file://imx93-gis-frdm-test-jbd4040.dts \
             file://imx93-gis-frdm-neo.dts \
+            file://0013-add-jbd2520-panel-and-i2c-driver.patch \
+            file://imx93-gis-sdmb-jbd2520.dts \
+            file://panel-jbd2520.c \
+            file://panel-jbd2520.h \
+            file://panel-jbd2520.cfg \
+            file://i2c-jbd2520.c \
 	    "
 
 
@@ -55,10 +59,12 @@ KERNEL_DEVICETREE:append = " freescale/imx93-gis-frdm-dsi.dtb \
                              freescale/imx93-gis-frdm-jbd4040.dtb \ 
                              freescale/imx93-gis-frdm-jbd4040-160.dtb \ 
                              freescale/imx93-gis-sdmb.dtb \
+                             freescale/imx93-gis-sdmb-jbd2520.dtb \
                             "
 
 KERNEL_CONFIG_FRAGMENTS += "panel-jbd-jbd4020.cfg \
                             panel-jbd4040.cfg \
+                            panel-jbd2520.cfg \
                            "
 
 do_patch:append() {
@@ -90,13 +96,18 @@ do_patch:append() {
         ${S}/arch/arm64/boot/dts/freescale/imx93-gis-frdm-test-jbd4040.dts
     install -Dm0644 ${WORKDIR}/imx93-gis-frdm-jbd4040-160.dts \
         ${S}/arch/arm64/boot/dts/freescale/imx93-gis-frdm-jbd4040-160.dts
+    install -Dm0644 ${WORKDIR}/imx93-gis-sdmb-jbd2520.dts \
+        ${S}/arch/arm64/boot/dts/freescale/imx93-gis-sdmb-jbd2520.dts
     install -m 0644 ${WORKDIR}/panel-jbd-jbd4020-left.c ${S}/drivers/gpu/drm/panel/panel-jbd-jbd4020-left.c
     install -m 0644 ${WORKDIR}/panel-jbd-jbd4020-right.c ${S}/drivers/gpu/drm/panel/panel-jbd-jbd4020-right.c
     install -m 0644 ${WORKDIR}/panel-jbd-jbd4020.h ${S}/drivers/gpu/drm/panel/panel-jbd-jbd4020.h
     install -m 0644 ${WORKDIR}/panel-jbd4040.c ${S}/drivers/gpu/drm/panel/panel-jbd4040.c
     install -m 0644 ${WORKDIR}/panel-jbd4040.h ${S}/drivers/gpu/drm/panel/panel-jbd4040.h
+    install -m 0644 ${WORKDIR}/panel-jbd2520.c ${S}/drivers/gpu/drm/panel/panel-jbd2520.c
+    install -m 0644 ${WORKDIR}/panel-jbd2520.h ${S}/drivers/gpu/drm/panel/panel-jbd2520.h
     install -m 0644 ${WORKDIR}/i2c-jbd4020.c ${S}/drivers/i2c/busses/i2c-jbd4020.c
     install -m 0644 ${WORKDIR}/i2c-jbd4040.c ${S}/drivers/i2c/busses/i2c-jbd4040.c
+    install -m 0644 ${WORKDIR}/i2c-jbd2520.c ${S}/drivers/i2c/busses/i2c-jbd2520.c
 }
     
 do_configure:append() {

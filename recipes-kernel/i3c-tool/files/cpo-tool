@@ -1,0 +1,107 @@
+#!/bin/bash
+# ==============================================================================
+# CPO & I3C Bus Management Utility for i.MX93 <-> STM32 Target
+# ==============================================================================
+
+SYSFS_BASE="/sys/kernel/i3c_tool"
+
+function print_usage() {
+    echo "Usage: cpo-tool <command> [args...]"
+    echo ""
+    echo "Commands:"
+    echo "  status               Show I3C bus status and target device details"
+    echo "  info                 Read CMIS 5.4 identification (Vendor, Part, Serial, Date)"
+    echo "  read <reg> [count]   Read register(s) (hex address, e.g. 0x80, optional count)"
+    echo "  write <reg> <val>    Write register byte (e.g. 0x20 0xAA)"
+    echo "  speed <1m|2m|3m>     Dynamically change I3C clock speed"
+    echo "  reset                Send broadcast RSTDAA and re-trigger low-speed DAA"
+    echo "  dump                 Dump Lower Page (0x00..0x7F) and Upper Page 00h (0x80..0xFF)"
+    echo ""
+}
+
+if [ ! -d "$SYSFS_BASE" ]; then
+    echo "Error: i3c_tool module is not loaded (/sys/kernel/i3c_tool not found)." >&2
+    echo "Try: modprobe i3c_tool" >&2
+    exit 1
+fi
+
+CMD="$1"
+shift
+
+case "$CMD" in
+    status)
+        if [ -f "$SYSFS_BASE/status" ]; then
+            cat "$SYSFS_BASE/status"
+        fi
+        echo "Bound I3C Devices:"
+        ls -l /sys/bus/i3c/devices/ 2>/dev/null | grep -E "i3c|0-" || echo "  (None)"
+        ;;
+    info)
+        echo "=========================================================="
+        echo "           CMIS 5.4 Optical Transceiver / CPO Info         "
+        echo "=========================================================="
+        echo "0x80 16" > "$SYSFS_BASE/read_regs"
+        VENDOR=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "ASCII:" | cut -d: -f2- | tr -d '\r\n')
+        echo "0x93 16" > "$SYSFS_BASE/read_regs"
+        PART=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "ASCII:" | cut -d: -f2- | tr -d '\r\n')
+        echo "0xA3 2" > "$SYSFS_BASE/read_regs"
+        REV=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "ASCII:" | cut -d: -f2- | tr -d '\r\n')
+        echo "0xA5 16" > "$SYSFS_BASE/read_regs"
+        SN=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "ASCII:" | cut -d: -f2- | tr -d '\r\n')
+        echo "0xB5 8" > "$SYSFS_BASE/read_regs"
+        DATE=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "ASCII:" | cut -d: -f2- | tr -d '\r\n')
+        echo "0xC0 4" > "$SYSFS_BASE/read_regs"
+        CAPS=$(cat "$SYSFS_BASE/read_regs" 2>/dev/null | grep "HEX  :" | cut -d: -f2- | tr -d '\r\n')
+
+        printf "  Vendor Name   : %s\n" "$VENDOR"
+        printf "  Part Number   : %s\n" "$PART"
+        printf "  Revision      : %s\n" "$REV"
+        printf "  Serial Number : %s\n" "$SN"
+        printf "  Date Code     : %s\n" "$DATE"
+        printf "  Capabilities  : %s\n" "$CAPS"
+        echo "=========================================================="
+        ;;
+    read)
+        REG="${1:-0x80}"
+        LEN="${2:-16}"
+        echo "$REG $LEN" > "$SYSFS_BASE/read_regs"
+        cat "$SYSFS_BASE/read_regs"
+        ;;
+    write)
+        REG="$1"
+        VAL="$2"
+        if [ -z "$REG" ] || [ -z "$VAL" ]; then
+            echo "Error: write requires <reg> <val> (e.g. cpo-tool write 0x20 0xAA)" >&2
+            exit 1
+        fi
+        echo "$REG $VAL" > "$SYSFS_BASE/write_reg"
+        echo "Wrote Reg $REG = $VAL"
+        ;;
+    speed)
+        SPD="${1:-1m}"
+        echo "$SPD" > "$SYSFS_BASE/set_speed"
+        cat "$SYSFS_BASE/set_speed"
+        ;;
+    reset)
+        echo "1" > "$SYSFS_BASE/send_rstdaa"
+        sleep 0.1
+        echo "1" > "$SYSFS_BASE/trigger_daa"
+        echo "Reset and DAA complete."
+        ;;
+    dump)
+        echo "=== Lower Page 00h (0x00..0x7F) ==="
+        echo "0x00 64" > "$SYSFS_BASE/read_regs"
+        cat "$SYSFS_BASE/read_regs"
+        echo "0x40 64" > "$SYSFS_BASE/read_regs"
+        cat "$SYSFS_BASE/read_regs"
+        echo "=== Upper Page 00h (0x80..0xFF) ==="
+        echo "0x80 64" > "$SYSFS_BASE/read_regs"
+        cat "$SYSFS_BASE/read_regs"
+        echo "0xC0 64" > "$SYSFS_BASE/read_regs"
+        cat "$SYSFS_BASE/read_regs"
+        ;;
+    *)
+        print_usage
+        exit 1
+        ;;
+esac
