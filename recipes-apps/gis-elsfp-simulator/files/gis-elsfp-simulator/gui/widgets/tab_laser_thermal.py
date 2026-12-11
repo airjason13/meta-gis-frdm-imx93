@@ -42,41 +42,45 @@ class TabLaserThermalWidget(QWidget):
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
 
-        # 1. 8-Channel CW DFB Laser Control Matrix
+        # 1. 8-Channel CW DFB Laser Control Matrix (限定 QFrame#CwFrame 作用域避免 padding 影響表格標頭)
         cw_frame = QFrame()
-        cw_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 8px;")
+        cw_frame.setObjectName("CwFrame")
+        cw_frame.setStyleSheet(f"QFrame#CwFrame {{ background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; }}")
         clayout = QVBoxLayout(cw_frame)
-        clayout.setSpacing(6)
+        clayout.setContentsMargins(10, 10, 10, 10)
+        clayout.setSpacing(8)
 
         # Batch Operations Header
         top_bar = QHBoxLayout()
         title = QLabel("8-CHANNEL CW DFB LASER CONTROL MATRIX (PAGE 02h & 10h)")
-        title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 11px;")
+        title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 18px;")
         top_bar.addWidget(title)
         top_bar.addStretch(1)
 
         self.btn_all_on = QPushButton("ALL TX ENABLE (0x00)")
-        self.btn_all_on.setStyleSheet(f"background: #003322; color: {C_GREEN}; border: 1px solid {C_GREEN}; font-weight: bold; font-size: 10px; padding: 4px 8px;")
+        self.btn_all_on.setStyleSheet(f"background: #003322; color: {C_GREEN}; border: 1px solid {C_GREEN}; font-weight: bold; font-size: 15px; padding: 7px 14px;")
         self.btn_all_on.clicked.connect(lambda: self.all_enable_requested.emit())
 
         self.btn_all_off = QPushButton("ALL TX DISABLE (0xFF)")
-        self.btn_all_off.setStyleSheet(f"background: #331111; color: {C_NERV_RED}; border: 1px solid {C_NERV_RED}; font-weight: bold; font-size: 10px; padding: 4px 8px;")
+        self.btn_all_off.setStyleSheet(f"background: #331111; color: {C_NERV_RED}; border: 1px solid {C_NERV_RED}; font-weight: bold; font-size: 15px; padding: 7px 14px;")
         self.btn_all_off.clicked.connect(lambda: self.all_disable_requested.emit())
 
         top_bar.addWidget(self.btn_all_on)
         top_bar.addWidget(self.btn_all_off)
         clayout.addLayout(top_bar)
 
-        # Channel Table
+        # Channel Table (全螢幕水平與垂直自動均分撐滿)
         self.ch_table = QTableWidget(8, 7)
         self.ch_table.setHorizontalHeaderLabels([
             "CHANNEL", "WAVELENGTH", "CONTROL", "ACTIVE STATE",
             "BIAS CURRENT", "OPTICAL POWER", "HEALTH"
         ])
         self.ch_table.verticalHeader().setVisible(False)
-        self.ch_table.horizontalHeader().setStretchLastSection(True)
-        self.ch_table.horizontalHeader().setDefaultSectionSize(115)
-        self.ch_table.setStyleSheet(f"background: #080C14; border: 1px solid {C_BORDER}; font-size: 10px;")
+        self.ch_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.ch_table.horizontalHeader().setFixedHeight(36)
+        self.ch_table.verticalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.ch_table.verticalHeader().setMinimumSectionSize(30)
+        self.ch_table.setStyleSheet(f"background: #080C14; border: 1px solid {C_BORDER}; font-size: 17px;")
         
         # 預先配置 8 通道 x 7 欄位之表格物件，避免高頻刷新時頻繁記憶體配置與 CPU 飆高
         self._ch_items = []
@@ -89,21 +93,21 @@ class TabLaserThermalWidget(QWidget):
                 row_items.append(item)
             self._ch_items.append(row_items)
 
-        clayout.addWidget(self.ch_table)
-        layout.addWidget(cw_frame)
+        clayout.addWidget(self.ch_table, stretch=1)
+        layout.addWidget(cw_frame, stretch=1)
 
         # 2. Thermal Management & Power Telemetry Sub-panel
         th_frame = QFrame()
-        th_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 8px;")
+        th_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 10px;")
         tlayout = QVBoxLayout(th_frame)
-        tlayout.setSpacing(6)
+        tlayout.setSpacing(8)
 
-        th_title = QLabel("🌡️ OPTICAL ENGINE THERMAL MANAGEMENT & SYSTEM RAILS (CMIS 5.4 LOWER PAGE)")
-        th_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 10px;")
+        th_title = QLabel("[THERMAL] OPTICAL ENGINE THERMAL MANAGEMENT & SYSTEM RAILS (CMIS 5.4 LOWER PAGE)")
+        th_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 17px;")
         tlayout.addWidget(th_title)
 
         self.tgrid = QGridLayout()
-        self.tgrid.setSpacing(6)
+        self.tgrid.setSpacing(8)
 
         self.therm_labels = {}
         cards = [
@@ -119,13 +123,13 @@ class TabLaserThermalWidget(QWidget):
 
         for i, (k, prop, init_val, col) in enumerate(cards):
             card = QFrame()
-            card.setStyleSheet(f"background: #0B0F1A; border: 1px solid {C_BORDER}; border-radius: 3px; padding: 3px;")
+            card.setStyleSheet(f"background: #0B0F1A; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 6px;")
             clay = QVBoxLayout(card)
-            clay.setSpacing(2)
+            clay.setSpacing(3)
             lbl_k = QLabel(k)
-            lbl_k.setStyleSheet("color: #64748B; font-size: 8px; font-weight: bold;")
+            lbl_k.setStyleSheet("color: #64748B; font-size: 13px; font-weight: bold;")
             lbl_v = QLabel(init_val)
-            lbl_v.setStyleSheet(f"color: {col}; font-size: 11px; font-weight: bold;")
+            lbl_v.setStyleSheet(f"color: {col}; font-size: 20px; font-weight: bold;")
             clay.addWidget(lbl_k)
             clay.addWidget(lbl_v)
             self.tgrid.addWidget(card, i // 4, i % 4)
@@ -155,7 +159,7 @@ class TabLaserThermalWidget(QWidget):
             if not item0.text():
                 item0.setText(f"CH {r}")
                 item0.setForeground(QColor(C_NERV_AMBER))
-                item0.setFont(QFont("DejaVu Sans Mono", 10, QFont.Bold))
+                item0.setFont(QFont("DejaVu Sans Mono", 14, QFont.Bold))
 
             # 1: Wavelength
             item1 = self._ch_items[r][1]
@@ -170,7 +174,7 @@ class TabLaserThermalWidget(QWidget):
             if item2.text() != tx_st:
                 item2.setText(tx_st)
                 item2.setForeground(QColor(C_NERV_RED if ch.tx_disabled else C_GREEN))
-                item2.setFont(QFont("DejaVu Sans Mono", 9, QFont.Bold))
+                item2.setFont(QFont("DejaVu Sans Mono", 13, QFont.Bold))
 
             # 3: Active State
             act_st = "● LASING" if ch.is_lasing else "○ OFF"
@@ -178,7 +182,7 @@ class TabLaserThermalWidget(QWidget):
             if item3.text() != act_st:
                 item3.setText(act_st)
                 item3.setForeground(QColor(C_GREEN if ch.is_lasing else "#64748B"))
-                item3.setFont(QFont("DejaVu Sans Mono", 9, QFont.Bold))
+                item3.setFont(QFont("DejaVu Sans Mono", 13, QFont.Bold))
 
             # 4: Bias Current
             item4 = self._ch_items[r][4]
@@ -219,7 +223,7 @@ class TabLaserThermalWidget(QWidget):
             self._last_alarm_state = model.high_temp_alarm
             if model.high_temp_alarm:
                 self.therm_labels["high_temp_alarm"].setText("ALARM [ACTIVE]")
-                self.therm_labels["high_temp_alarm"].setStyleSheet(f"color: {C_NERV_RED}; font-size: 11px; font-weight: bold;")
+                self.therm_labels["high_temp_alarm"].setStyleSheet(f"color: {C_NERV_RED}; font-size: 20px; font-weight: bold;")
             else:
                 self.therm_labels["high_temp_alarm"].setText("CLEAR [OFF]")
-                self.therm_labels["high_temp_alarm"].setStyleSheet(f"color: {C_GREEN}; font-size: 11px; font-weight: bold;")
+                self.therm_labels["high_temp_alarm"].setStyleSheet(f"color: {C_GREEN}; font-size: 20px; font-weight: bold;")

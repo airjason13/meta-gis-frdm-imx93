@@ -15,7 +15,7 @@ import time
 from datetime import datetime
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QFrame, QLabel, QTabWidget
+    QFrame, QLabel, QTabWidget, QPushButton
 )
 from PyQt5.QtCore import QTimer, Qt
 from gui.theme import TACTICAL_QSS, C_BG_PANEL, C_NERV_AMBER, C_CYAN
@@ -124,43 +124,51 @@ class GISElsfpMainWindow(QMainWindow):
         main_layout.setContentsMargins(10, 10, 10, 10)
         main_layout.setSpacing(8)
 
-        # 1. Top Tactical Banner
+        # 1. Top Tactical Banner (精簡文字與寬度防溢出，確保 1920x1080 / 1366x768 皆不超寬)
         top_bar = QFrame()
-        top_bar.setStyleSheet(f"background-color: {C_BG_PANEL}; border-bottom: 2px solid {C_NERV_AMBER}; padding: 6px;")
+        top_bar.setStyleSheet(f"background-color: {C_BG_PANEL}; border-bottom: 2px solid {C_NERV_AMBER}; padding: 4px;")
         tb_lay = QHBoxLayout(top_bar)
         tb_lay.setContentsMargins(8, 4, 8, 4)
+        tb_lay.setSpacing(10)
 
-        t_left = QLabel("NERV TACTICAL COMMAND // GIS OPTICAL SWITCH ELSFP SIMULATOR")
-        t_left.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 13px; letter-spacing: 1px;")
+        t_left = QLabel("NERV // GIS ELSFP HOST SIMULATOR")
+        t_left.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 17px; letter-spacing: 0.5px;")
         tb_lay.addWidget(t_left)
         tb_lay.addStretch(1)
 
-        self.lbl_telemetry_status = QLabel("BUS: CONNECTING... | POLLING: 20Hz (50ms) | THREAT LEVEL: CODE BLUE (NORMAL)")
-        self.lbl_telemetry_status.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 10px;")
+        self.lbl_telemetry_status = QLabel("BUS: CONNECTING... | 20Hz")
+        self.lbl_telemetry_status.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 14px;")
+        self.lbl_telemetry_status.setMinimumWidth(0)
         tb_lay.addWidget(self.lbl_telemetry_status)
+
+        # 全螢幕切換按鈕（亦支援鍵盤 F11 切換 / ESC 離開全螢幕）
+        self.btn_fullscreen = QPushButton("F11 全螢幕")
+        self.btn_fullscreen.setStyleSheet(f"background-color: #172236; color: {C_NERV_AMBER}; border: 1px solid {C_NERV_AMBER}; border-radius: 3px; padding: 4px 10px; font-weight: bold; font-size: 14px;")
+        self.btn_fullscreen.clicked.connect(self.toggle_fullscreen)
+        tb_lay.addWidget(self.btn_fullscreen)
         main_layout.addWidget(top_bar)
 
         # 2. Center Body: Split Left Cockpit and Right Notebook
         body_layout = QHBoxLayout()
-        body_layout.setSpacing(10)
+        body_layout.setSpacing(8)
 
         # Left Cockpit
         self.left_cockpit = LeftCockpitWidget()
         body_layout.addWidget(self.left_cockpit)
 
-        # Right Tab Notebook
+        # Right Tab Notebook (精簡分頁標籤文字避免橫向撐寬視窗)
         self.tabs = QTabWidget()
         self.tab_info = TabModuleInfoWidget()
         self.tab_laser = TabLaserThermalWidget()
         self.tab_sec = TabSecurityAuthWidget()
 
-        self.tabs.addTab(self.tab_info, "ELSFP 模組基本訊息 [MODULE INFO]")
-        self.tabs.addTab(self.tab_laser, "雷射控制與溫度監控 [LASER & THERMAL]")
-        self.tabs.addTab(self.tab_sec, "資安檢查與認證 [SECURITY & CDB]")
+        self.tabs.addTab(self.tab_info, "模組基本訊息 [INFO]")
+        self.tabs.addTab(self.tab_laser, "雷射與溫度監控 [LASER]")
+        self.tabs.addTab(self.tab_sec, "資安與認證 [CDB]")
 
         # Tab 4: Quantitative Batch Stress Test & Zero-Jumper Handover
         self.tab_stress = TabStressTestWidget(controller=self.controller)
-        self.tabs.addTab(self.tab_stress, "定量壓測與動態換軌 [BATCH TEST & HANDOVER]")
+        self.tabs.addTab(self.tab_stress, "定量壓測與換軌 [STRESS]")
 
         body_layout.addWidget(self.tabs, stretch=1)
         main_layout.addLayout(body_layout, stretch=1)
@@ -192,11 +200,13 @@ class GISElsfpMainWindow(QMainWindow):
     * Arthur: Venom
     * Purpose: Switch active host bus mode (I3C/I2C/MOCK) with state-aware handover
     * parameter: bus_type: str -> None
-    * memo: Synchronizes hardware protocol state and refreshes CMIS module identity
+    * memo: Synchronizes hardware protocol state, UI radio button, and CMIS module identity
     **********************************************************************************/
     """
     def _on_bus_mode_changed(self, bus_type: str):
         self.controller.initialize_bus(bus_type)
+        # 同步左側 Radio 狀態，確保若硬體開啟失敗退回 Mock 時介面顯示與實際總線一致
+        self.left_cockpit.set_bus_mode(self.controller.bus.get_bus_name())
         self.tab_info.update_from_model(self.controller.model)
 
     """
@@ -258,14 +268,50 @@ class GISElsfpMainWindow(QMainWindow):
 
         cpu_pct, res_mb, free_ram = self.perf_reader.sample()
         bus_name = self.controller.bus.get_bus_name()
+        # 簡化長總線描述避免頂部狀態列撐寬視窗
+        if "Virtual Mock" in bus_name:
+            bus_short = "Mock Bus (CMIS 5.4)"
+        else:
+            bus_short = bus_name
         latency = self.controller.bus.get_latency_ms()
         new_status = (
-            f"BUS: {bus_name} ({latency:.1f}ms) | "
-            f"CPU: {cpu_pct:.1f}% | RES: {res_mb:.1f}MB | FREE: {free_ram:.0f}MB | "
-            f"POLL: 20Hz | THREAT: CODE BLUE"
+            f"{bus_short} ({latency:.1f}ms) | "
+            f"CPU {cpu_pct:.1f}% | RES {res_mb:.0f}MB | FREE {free_ram:.0f}MB | 20Hz"
         )
         if self.lbl_telemetry_status.text() != new_status:
             self.lbl_telemetry_status.setText(new_status)
+
+    """
+    /******************************************************************************
+    * Function : toggle_fullscreen
+    * Arthur: Venom
+    * Purpose: Toggle main window between fullscreen and normal windowed state
+    * parameter: None -> None
+    * memo: Bound to top-bar button and F11 shortcut
+    **********************************************************************************/
+    """
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            self.showNormal()
+        else:
+            self.showFullScreen()
+
+    """
+    /******************************************************************************
+    * Function : keyPressEvent
+    * Arthur: Venom
+    * Purpose: Support F11 fullscreen toggle and Escape to exit fullscreen
+    * parameter: event (QKeyEvent) -> None
+    * memo: Improves usability on embedded touch/HDMI displays
+    **********************************************************************************/
+    """
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_F11:
+            self.toggle_fullscreen()
+        elif event.key() == Qt.Key_Escape and self.isFullScreen():
+            self.showNormal()
+        else:
+            super().keyPressEvent(event)
 
     def closeEvent(self, event):
         self.controller.stop_polling()

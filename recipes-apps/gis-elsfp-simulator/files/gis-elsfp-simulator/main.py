@@ -59,6 +59,10 @@ def parse_arguments():
         "--auto-exit", action="store_true",
         help="批次測試完成後自動截圖並退出程式"
     )
+    parser.add_argument(
+        "--windowed", action="store_true",
+        help="以視窗模式啟動（預設為全螢幕模式，可按 F11 切換）"
+    )
     return parser.parse_args()
 
 
@@ -66,16 +70,22 @@ def parse_arguments():
 /******************************************************************************
 * Function : setup_application_fonts
 * Arthur: Venom
-* Purpose: Register WenQuanYi Zen Hei font to eliminate Chinese glyph tofu boxes
+* Purpose: Register cross-platform CJK font (i.MX93 / RPi 4 / Ubuntu) to prevent tofu boxes
 * parameter: app (QApplication) -> None
-* memo: Ensures complete CJK glyph coverage on Linux embedded target
+* memo: Supports WenQuanYi, DroidSansFallbackFull (Yocto RPi4), and NotoSansCJK
 **********************************************************************************/
 """
 def setup_application_fonts(app):
     from PyQt5.QtGui import QFontDatabase, QFont
+    # 跨平台中文字型候選清單：涵蓋 i.MX93 (文泉驛)、Pi 4 Yocto (DroidSansFallbackFull) 與 Debian/Ubuntu (Noto CJK)
     font_paths = [
         "/usr/share/fonts/truetype/wqy-zenhei.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+        "/usr/share/fonts/truetype/DroidSansFallbackFull.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
     ]
     loaded = False
     for fp in font_paths:
@@ -84,14 +94,15 @@ def setup_application_fonts(app):
             if font_id != -1:
                 families = QFontDatabase.applicationFontFamilies(font_id)
                 if families:
-                    font = QFont(families[0], 9)
+                    # 放大應用程式全域基準字體至 15pt，確保全螢幕遠距清晰易讀
+                    font = QFont(families[0], 15)
                     font.setStyleHint(QFont.SansSerif)
                     app.setFont(font)
                     logger.info(f"Loaded application font: {families[0]} from {fp}")
                     loaded = True
                     break
     if not loaded:
-        logger.warning("WenQuanYi font not found, falling back to system default.")
+        logger.warning("No bundled CJK font found, falling back to system default.")
 
 
 def main():
@@ -115,7 +126,7 @@ def main():
     if not args.batch_test:
         controller.start_polling(interval_s=poll_interval)
 
-    # 3. 處理離線截圖導出 (Offscreen Mode)
+    # 3. 處理離線截圖導出 (Offscreen Mode - 以 1920x1080 全螢幕比例輸出預覽)
     if args.export_preview:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
         from PyQt5.QtWidgets import QApplication
@@ -124,6 +135,7 @@ def main():
         app = QApplication(sys.argv)
         setup_application_fonts(app)
         win = GISElsfpMainWindow(controller)
+        win.resize(1920, 1080)
         win.show()
         app.processEvents()
 
@@ -136,14 +148,17 @@ def main():
         controller.bus.close()
         return 0
 
-    # 4. 常規 GUI 互動模式
+    # 4. 常規 GUI 互動模式（預設全螢幕啟動，可加 --windowed 改為視窗化）
     from PyQt5.QtWidgets import QApplication
     from gui.main_window import GISElsfpMainWindow
 
     app = QApplication(sys.argv)
     setup_application_fonts(app)
     win = GISElsfpMainWindow(controller)
-    win.show()
+    if args.windowed:
+        win.show()
+    else:
+        win.showFullScreen()
 
     # 5. 自動化批次定量測試觸發 (若指定 --batch-test)
     if args.batch_test:
@@ -154,13 +169,17 @@ def main():
         def _on_batch_complete(results):
             logger.info("🏁 [Batch Test] 所有指定測試序列完畢，擷取 GUI 視窗畫面...")
             try:
+                # 僅儲存至專案本身與已存在之 Report 目錄，避免在 Pi 4 等平台誤建開發機絕對路徑
                 shot_paths = [
-                    os.path.join(BASE_DIR, "..", "elsfp_pyqt5_batch_test_white.png"),
-                    "/media/venom/DATA5-ext4/NXP_IMX93/Report/elsfp_pyqt5_batch_test_white.png",
-                    "/root/Report/elsfp_pyqt5_batch_test_white.png",
                     os.path.join(BASE_DIR, "elsfp_pyqt5_batch_test_white.png"),
-                    "/tmp/elsfp_pyqt5_batch_test_white.png"
+                    "/tmp/elsfp_pyqt5_batch_test_white.png",
                 ]
+                parent_dir = os.path.abspath(os.path.join(BASE_DIR, ".."))
+                if os.path.basename(parent_dir) == "Report" and os.path.isdir(parent_dir):
+                    shot_paths.insert(0, os.path.join(parent_dir, "elsfp_pyqt5_batch_test_white.png"))
+                elif os.path.isdir(os.path.join(parent_dir, "Report")):
+                    shot_paths.insert(0, os.path.join(parent_dir, "Report", "elsfp_pyqt5_batch_test_white.png"))
+
                 pix = win.grab()
                 for sp in shot_paths:
                     try:

@@ -48,28 +48,28 @@ class TabSecurityAuthWidget(QWidget):
         slay.setSpacing(6)
 
         stitle = QLabel("CMIS 5.4 CDB (COMMAND DATA BLOCK) SECURITY AUTHENTICATION")
-        stitle.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 11px;")
+        stitle.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 18px;")
         slay.addWidget(stitle)
 
         # Trust Badge
         self.trust_badge = QFrame()
-        self.trust_badge.setStyleSheet("background: #002214; border: 2px solid #00FF88; border-radius: 4px; padding: 6px;")
+        self.trust_badge.setStyleSheet("background: #002214; border: 2px solid #00FF88; border-radius: 4px; padding: 8px;")
         tlay = QHBoxLayout(self.trust_badge)
-        tlay.setContentsMargins(8, 4, 8, 4)
+        tlay.setContentsMargins(10, 6, 10, 6)
 
         v_icon = QLabel("[VERIFIED]")
-        v_icon.setStyleSheet(f"color: {C_GREEN}; font-size: 13px; font-weight: bold;")
+        v_icon.setStyleSheet(f"color: {C_GREEN}; font-size: 19px; font-weight: bold;")
         self.v_text = QLabel(
             "100% GENUINE GIS OPTICAL TRANSCEIVER // HARDWARE PUF VALIDATED\n"
             "Root CA: GIS_CPO_ROOT_CA_2026 | ECDSA-P256 Signature Valid | Anti-Counterfeit Pass"
         )
-        self.v_text.setStyleSheet("color: #E2E8F0; font-size: 9px; font-weight: bold;")
+        self.v_text.setWordWrap(True)
+        self.v_text.setStyleSheet("color: #E2E8F0; font-size: 14px; font-weight: bold;")
         tlay.addWidget(v_icon)
-        tlay.addWidget(self.v_text)
-        tlay.addStretch(1)
+        tlay.addWidget(self.v_text, stretch=1)
 
-        self.btn_run_auth = QPushButton("RUN CDB 0x0100 AUTH")
-        self.btn_run_auth.setStyleSheet("background: #172236; color: #00F0FF; border: 1px solid #00F0FF; font-size: 9px; padding: 4px 10px; font-weight: bold;")
+        self.btn_run_auth = QPushButton("RUN CDB 0x0100")
+        self.btn_run_auth.setStyleSheet("background: #172236; color: #00F0FF; border: 1px solid #00F0FF; font-size: 14px; padding: 6px 12px; font-weight: bold;")
         self.btn_run_auth.clicked.connect(lambda: self.cdb_auth_requested.emit())
         tlay.addWidget(self.btn_run_auth)
 
@@ -78,16 +78,16 @@ class TabSecurityAuthWidget(QWidget):
 
         # 2. Challenge-Response Interaction & Signature Audit
         cdb_frame = QFrame()
-        cdb_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 8px;")
+        cdb_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 10px;")
         cdb_lay = QVBoxLayout(cdb_frame)
-        cdb_lay.setSpacing(6)
+        cdb_lay.setSpacing(8)
 
         c_title = QLabel("CHALLENGE-RESPONSE INTERACTION & SIGNATURE AUDIT")
-        c_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 10px;")
+        c_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 17px;")
         cdb_lay.addWidget(c_title)
 
         cdb_grid = QGridLayout()
-        cdb_grid.setSpacing(6)
+        cdb_grid.setSpacing(8)
 
         self.sec_val_labels = {}
         sec_items = [
@@ -105,9 +105,9 @@ class TabSecurityAuthWidget(QWidget):
             r = i // 2
             c = (i % 2) * 2
             lbl_k = QLabel(k)
-            lbl_k.setStyleSheet("color: #8A9BA8; font-size: 9px; font-weight: bold;")
+            lbl_k.setStyleSheet("color: #8A9BA8; font-size: 14px; font-weight: bold;")
             lbl_v = QLabel(init_val)
-            lbl_v.setStyleSheet(f"color: {col}; font-size: 10px; font-weight: bold; background: #0B0F1A; padding: 3px 6px; border: 1px solid {C_BORDER}; border-radius: 2px;")
+            lbl_v.setStyleSheet(f"color: {col}; font-size: 15px; font-weight: bold; background: #0B0F1A; padding: 5px 8px; border: 1px solid {C_BORDER}; border-radius: 3px;")
             cdb_grid.addWidget(lbl_k, r, c)
             cdb_grid.addWidget(lbl_v, r, c + 1)
             self.sec_val_labels[prop] = lbl_v
@@ -117,18 +117,18 @@ class TabSecurityAuthWidget(QWidget):
 
         # 3. Dual-Bank Firmware Integrity Status
         fw_frame = QFrame()
-        fw_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 8px;")
+        fw_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 10px;")
         fw_lay = QVBoxLayout(fw_frame)
-        fw_lay.setSpacing(6)
+        fw_lay.setSpacing(8)
 
         fw_hdr = QHBoxLayout()
         fw_title = QLabel("STM32H533 DUAL-BANK SECURE BOOT PARTITION AUDIT")
-        fw_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 10px;")
+        fw_title.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 17px;")
         fw_hdr.addWidget(fw_title)
         fw_hdr.addStretch(1)
 
         self.btn_fw_audit = QPushButton("AUDIT FLASH BANKS")
-        self.btn_fw_audit.setStyleSheet("background: #2D1A04; color: #FF9900; border: 1px solid #FF9900; font-size: 9px; padding: 3px 8px; font-weight: bold;")
+        self.btn_fw_audit.setStyleSheet("background: #2D1A04; color: #FF9900; border: 1px solid #FF9900; font-size: 15px; padding: 7px 14px; font-weight: bold;")
         self.btn_fw_audit.clicked.connect(lambda: self.fw_audit_requested.emit())
         fw_hdr.addWidget(self.btn_fw_audit)
         fw_lay.addLayout(fw_hdr)
@@ -136,30 +136,30 @@ class TabSecurityAuthWidget(QWidget):
         fw_box = QHBoxLayout()
         # Bank A
         self.bank_a_frame = QFrame()
-        self.bank_a_frame.setStyleSheet(f"background: #0B1220; border: 1px solid {C_GREEN}; border-radius: 3px; padding: 6px;")
+        self.bank_a_frame.setStyleSheet(f"background: #0B1220; border: 1px solid {C_GREEN}; border-radius: 4px; padding: 10px;")
         ba_lay = QVBoxLayout(self.bank_a_frame)
         ba_lbl_title = QLabel("BANK A [ACTIVE BOOT]")
-        ba_lbl_title.setStyleSheet(f"color: {C_GREEN}; font-weight: bold; font-size: 10px;")
+        ba_lbl_title.setStyleSheet(f"color: {C_GREEN}; font-weight: bold; font-size: 17px;")
         self.ba_lbl_desc = QLabel("Version: v2.1.0-RC3\nDigest: 0x98A1...F442\nStatus: AUTHENTICATED\nAddress: 0x08000000")
-        self.ba_lbl_desc.setStyleSheet("color: #E2E8F0; font-size: 9px;")
+        self.ba_lbl_desc.setStyleSheet("color: #E2E8F0; font-size: 16px;")
         ba_lay.addWidget(ba_lbl_title)
         ba_lay.addWidget(self.ba_lbl_desc)
         fw_box.addWidget(self.bank_a_frame)
 
         # Bank B
         self.bank_b_frame = QFrame()
-        self.bank_b_frame.setStyleSheet(f"background: #0B1220; border: 1px solid {C_BORDER}; border-radius: 3px; padding: 6px;")
+        self.bank_b_frame.setStyleSheet(f"background: #0B1220; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 10px;")
         bb_lay = QVBoxLayout(self.bank_b_frame)
         bb_lbl_title = QLabel("BANK B [STANDBY / BACKUP]")
-        bb_lbl_title.setStyleSheet("color: #8A9BA8; font-weight: bold; font-size: 10px;")
+        bb_lbl_title.setStyleSheet("color: #8A9BA8; font-weight: bold; font-size: 17px;")
         self.bb_lbl_desc = QLabel("Version: v2.0.8-RELEASE\nDigest: 0x11B3...789C\nStatus: READY FOR OTA\nAddress: 0x08040000")
-        self.bb_lbl_desc.setStyleSheet("color: #E2E8F0; font-size: 9px;")
+        self.bb_lbl_desc.setStyleSheet("color: #E2E8F0; font-size: 16px;")
         bb_lay.addWidget(bb_lbl_title)
         bb_lay.addWidget(self.bb_lbl_desc)
         fw_box.addWidget(self.bank_b_frame)
 
         fw_lay.addLayout(fw_box)
-        layout.addWidget(fw_frame)
+        layout.addWidget(fw_frame, stretch=1)
 
     def update_from_model(self, model: ELSFPModuleModel):
         """更新模型狀態"""

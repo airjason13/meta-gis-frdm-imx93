@@ -22,6 +22,7 @@ from gui.theme import (
     C_BG_PANEL, C_BG_CARD, C_BORDER, C_NERV_AMBER, C_NERV_RED,
     C_CYAN, C_GREEN, C_TEXT_LIGHT, C_TEXT_MUTED
 )
+import config
 from hal.platform_detector import PlatformDetector, PlatformType
 
 
@@ -126,23 +127,24 @@ class LeftCockpitWidget(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setFixedWidth(300)
+        # 適度收回左側駕駛艙寬度至 365px，讓右側主分頁擁有更充裕寬度且不超螢幕邊界
+        self.setFixedWidth(365)
         self.setStyleSheet(f"background-color: {C_BG_PANEL}; border: 1px solid {C_BORDER}; border-radius: 4px;")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(5)
 
         # 1. NERV Logo & Switch Identity
         hdr = QHBoxLayout()
         hdr.addWidget(HexagonLogoWidget())
         title_box = QVBoxLayout()
         l_brand = QLabel("NERV // GIS OPTICS")
-        l_brand.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 11px; letter-spacing: 1px;")
+        l_brand.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 16px; letter-spacing: 0.5px;")
         l_sw = QLabel("SWITCH: GIS-SPINE-SW01")
-        l_sw.setStyleSheet(f"color: {C_CYAN}; font-size: 10px; font-weight: bold;")
+        l_sw.setStyleSheet(f"color: {C_CYAN}; font-size: 14px; font-weight: bold;")
         l_slot = QLabel("PORT 01 [ELSFP SLOT 0]")
-        l_slot.setStyleSheet("color: #8A9BA8; font-size: 9px;")
+        l_slot.setStyleSheet("color: #8A9BA8; font-size: 13px;")
         title_box.addWidget(l_brand)
         title_box.addWidget(l_sw)
         title_box.addWidget(l_slot)
@@ -151,42 +153,53 @@ class LeftCockpitWidget(QFrame):
 
         layout.addWidget(self._divider())
 
-        # 2. Hardware Bus & Platform Selector
+        # 2. Hardware Bus & Platform Selector (限定 QFrame#ID 避免 padding 繼承到子標籤撐高左側欄)
         bus_card = QFrame()
-        bus_card.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 6px;")
+        bus_card.setObjectName("BusCard")
+        bus_card.setStyleSheet(f"QFrame#BusCard {{ background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; }}")
         b_lay = QVBoxLayout(bus_card)
-        b_lay.setContentsMargins(6, 6, 6, 6)
-        b_lay.setSpacing(5)
+        b_lay.setContentsMargins(10, 8, 10, 8)
+        b_lay.setSpacing(6)
 
         b_title = QLabel("PHYSICAL BUS & PLATFORM")
-        b_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 10px;")
+        b_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 15px;")
         b_lay.addWidget(b_title)
 
         # Platform detection badge
         p_type = PlatformDetector.detect()
         p_name = PlatformDetector.get_model_name()
         plat_lbl = QLabel(f"PLATFORM: {p_type.value}\nCOMPAT: i.MX93 & RPi 4/5 READY")
-        plat_lbl.setStyleSheet(f"color: {C_GREEN}; font-size: 9px; font-weight: bold; background-color: #0A1E14; padding: 4px; border: 1px solid #165B33; border-radius: 2px;")
+        plat_lbl.setStyleSheet(f"color: {C_GREEN}; font-size: 13px; font-weight: bold; background-color: #0A1E14; padding: 5px; border: 1px solid #165B33; border-radius: 3px;")
         b_lay.addWidget(plat_lbl)
 
-        # Bus Radio Selection
-        self.rb_i3c = QRadioButton("MIPI I3C (3.0 MHz SDR, DA: 0x09)")
-        self.rb_i2c = QRadioButton("Legacy I2C (400 kHz, SA: 0x50)")
+        # Bus Radio Selection (依偵測平台動態顯示 I2C 節點，並在非 I3C 平台如 Pi 4 停用原生 I3C 選項)
+        has_i3c = PlatformDetector.supports_i3c_hardware()
+        default_i2c_dev = PlatformDetector.get_default_i2c_dev()
+
+        self.rb_i3c = QRadioButton("MIPI I3C (3.0MHz, DA: 0x09)")
+        self.rb_i2c = QRadioButton(f"Legacy I2C ({default_i2c_dev} @ 0x50)")
         self.rb_mock = QRadioButton("Pure Virtual Mock Bus")
 
-        self.rb_i3c.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 9px;")
-        self.rb_i2c.setStyleSheet("color: #CBD5E1; font-size: 9px;")
-        self.rb_mock.setStyleSheet("color: #94A3B8; font-size: 9px;")
+        self.rb_i3c.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 14px;")
+        self.rb_i2c.setStyleSheet("color: #CBD5E1; font-size: 14px;")
+        self.rb_mock.setStyleSheet("color: #94A3B8; font-size: 14px;")
 
         self.btn_group = QButtonGroup(self)
         self.btn_group.addButton(self.rb_i3c, 1)
         self.btn_group.addButton(self.rb_i2c, 2)
         self.btn_group.addButton(self.rb_mock, 3)
 
-        if PlatformDetector.supports_i3c_hardware():
+        if has_i3c:
             self.rb_i3c.setChecked(True)
+        elif os.path.exists(default_i2c_dev):
+            # Pi 4 / Pi 5 等無 I3C 硬體但具原生 I2C 節點之平台，預設選取 Legacy I2C
+            self.rb_i2c.setChecked(True)
         else:
             self.rb_mock.setChecked(True)
+
+        if not has_i3c:
+            self.rb_i3c.setEnabled(False)
+            self.rb_i3c.setToolTip("原生 MIPI I3C 硬體控制僅支援 NXP i.MX93")
 
         self.btn_group.buttonClicked.connect(self._on_bus_radio_changed)
 
@@ -194,14 +207,19 @@ class LeftCockpitWidget(QFrame):
         b_lay.addWidget(self.rb_i2c)
         b_lay.addWidget(self.rb_mock)
 
-        # Triggers
+        # Triggers (RSTDAA / ENTDAA 為 MIPI I3C 專屬指令，於 Pi 4 等非 I3C 平台自動停用)
         btn_box = QHBoxLayout()
         self.btn_rst = QPushButton("RSTDAA")
-        self.btn_rst.setStyleSheet("background: #172236; color: #00F0FF; border: 1px solid #00F0FF; font-size: 9px; padding: 3px;")
+        self.btn_rst.setStyleSheet("background: #172236; color: #00F0FF; border: 1px solid #00F0FF; font-size: 15px; font-weight: bold; padding: 6px;")
         self.btn_rst.clicked.connect(lambda: self.rstdaa_requested.emit())
         self.btn_ent = QPushButton("ENTDAA")
-        self.btn_ent.setStyleSheet("background: #2D1A04; color: #FF9900; border: 1px solid #FF9900; font-size: 9px; padding: 3px;")
+        self.btn_ent.setStyleSheet("background: #2D1A04; color: #FF9900; border: 1px solid #FF9900; font-size: 15px; font-weight: bold; padding: 6px;")
         self.btn_ent.clicked.connect(lambda: self.entdaa_requested.emit())
+        if not has_i3c:
+            self.btn_rst.setEnabled(False)
+            self.btn_rst.setToolTip("RSTDAA (CCC 0x06) 僅支援具備 I3C Master 之平台")
+            self.btn_ent.setEnabled(False)
+            self.btn_ent.setToolTip("ENTDAA (CCC 0x07) 僅支援具備 I3C Master 之平台")
         btn_box.addWidget(self.btn_rst)
         btn_box.addWidget(self.btn_ent)
         b_lay.addLayout(btn_box)
@@ -209,21 +227,23 @@ class LeftCockpitWidget(QFrame):
 
         # 3. Asuka HUD & Pilot Telemetry
         hud_card = QFrame()
-        hud_card.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 6px;")
+        hud_card.setObjectName("HudCard")
+        hud_card.setStyleSheet(f"QFrame#HudCard {{ background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; }}")
         h_lay = QVBoxLayout(hud_card)
-        h_lay.setContentsMargins(6, 6, 6, 6)
-        h_lay.setSpacing(5)
+        h_lay.setContentsMargins(10, 8, 10, 8)
+        h_lay.setSpacing(6)
 
         h_title = QLabel("TACTICAL PILOT / ASUKA HUD")
-        h_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 10px;")
+        h_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 16px;")
         h_lay.addWidget(h_title)
 
         p_row = QHBoxLayout()
         self.avatar_lbl = QLabel()
-        self.avatar_lbl.setFixedSize(52, 52)
-        asuka_img = "/media/venom/DATA5-ext4/NXP_IMX93/Report/eva-i3c-test/assets/asuka_normal.jpg"
+        self.avatar_lbl.setFixedSize(68, 68)
+        # 改用專案相對路徑 config.ASSETS_DIR，確保跨平台部署至 i.MX93 / Pi 4 均能正確載入頭像
+        asuka_img = os.path.join(config.ASSETS_DIR, "asuka_normal.jpg")
         if os.path.exists(asuka_img):
-            pix = QPixmap(asuka_img).scaled(52, 52, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            pix = QPixmap(asuka_img).scaled(68, 68, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
             self.avatar_lbl.setPixmap(pix)
         else:
             self.avatar_lbl.setText("ASUKA")
@@ -233,11 +253,11 @@ class LeftCockpitWidget(QFrame):
 
         p_info = QVBoxLayout()
         p_name = QLabel("PILOT: SORYU ASUKA L.")
-        p_name.setStyleSheet(f"color: {C_NERV_RED}; font-weight: bold; font-size: 9px;")
+        p_name.setStyleSheet(f"color: {C_NERV_RED}; font-weight: bold; font-size: 15px;")
         p_sync = QLabel("SYNC RATE: 94.8% [OPTIMAL]")
-        p_sync.setStyleSheet(f"color: {C_GREEN}; font-size: 9px; font-weight: bold;")
+        p_sync.setStyleSheet(f"color: {C_GREEN}; font-size: 14px; font-weight: bold;")
         p_stat = QLabel("STATUS: A.T. FIELD HARMONIZED")
-        p_stat.setStyleSheet("color: #8A9BA8; font-size: 8px;")
+        p_stat.setStyleSheet("color: #8A9BA8; font-size: 13px;")
         p_info.addWidget(p_name)
         p_info.addWidget(p_sync)
         p_info.addWidget(p_stat)
@@ -250,21 +270,22 @@ class LeftCockpitWidget(QFrame):
 
         # 4. MAGI Consensus
         magi_card = QFrame()
-        magi_card.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 6px;")
+        magi_card.setObjectName("MagiCard")
+        magi_card.setStyleSheet(f"QFrame#MagiCard {{ background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; }}")
         m_lay = QVBoxLayout(magi_card)
-        m_lay.setContentsMargins(6, 6, 6, 6)
-        m_lay.setSpacing(4)
+        m_lay.setContentsMargins(10, 8, 10, 8)
+        m_lay.setSpacing(5)
         m_title = QLabel("MAGI TRI-SYSTEM ARBITRATION")
-        m_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 10px;")
+        m_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 16px;")
         m_lay.addWidget(m_title)
 
         m_grid = QGridLayout()
         nodes = [("MELCHIOR-1", "AGREE", C_GREEN), ("BALTHASAR-2", "AGREE", C_GREEN), ("CASPER-3", "AGREE", C_GREEN)]
         for i, (name, st, col) in enumerate(nodes):
             n_lbl = QLabel(name)
-            n_lbl.setStyleSheet("color: #8A9BA8; font-size: 9px;")
+            n_lbl.setStyleSheet("color: #8A9BA8; font-size: 15px; font-weight: bold;")
             s_lbl = QLabel(f"[{st}]")
-            s_lbl.setStyleSheet(f"color: {col}; font-weight: bold; font-size: 9px;")
+            s_lbl.setStyleSheet(f"color: {col}; font-weight: bold; font-size: 15px;")
             m_grid.addWidget(n_lbl, i, 0)
             m_grid.addWidget(s_lbl, i, 1)
         m_lay.addLayout(m_grid)
@@ -274,7 +295,7 @@ class LeftCockpitWidget(QFrame):
 
         # 5. Emergency SCRAM Cutoff Button
         self.btn_scram = QPushButton("EMERGENCY LASER SCRAM\n[8-CHANNEL HARD SHUTDOWN]")
-        self.btn_scram.setStyleSheet(f"background-color: #380B0B; color: {C_NERV_RED}; border: 2px solid {C_NERV_RED}; border-radius: 4px; padding: 7px; font-weight: bold; font-size: 10px;")
+        self.btn_scram.setStyleSheet(f"background-color: #380B0B; color: {C_NERV_RED}; border: 2px solid {C_NERV_RED}; border-radius: 4px; padding: 12px; font-weight: bold; font-size: 16px;")
         self.btn_scram.clicked.connect(lambda: self.scram_triggered.emit())
         layout.addWidget(self.btn_scram)
 
@@ -284,13 +305,15 @@ class LeftCockpitWidget(QFrame):
     * Arthur: Venom
     * Purpose: Set the selected bus mode radio button in cockpit UI.
     * parameter: bus_type (str) -> None
-    * memo: Updates UI without re-emitting bus_changed signal.
+    * memo: Checks MOCK/VIRTUAL first because MockELSFPBus name includes "[I3C Mode]".
     **********************************************************************************/
     """
     def set_bus_mode(self, bus_type: str) -> None:
         self.btn_group.blockSignals(True)
         b = bus_type.upper()
-        if "I3C" in b:
+        if "MOCK" in b or "VIRTUAL" in b:
+            self.rb_mock.setChecked(True)
+        elif "I3C" in b:
             self.rb_i3c.setChecked(True)
         elif "I2C" in b:
             self.rb_i2c.setChecked(True)

@@ -27,6 +27,8 @@ from gui.theme import (
     C_BG_PANEL, C_BG_CARD, C_BORDER, C_NERV_AMBER, C_CYAN,
     C_GREEN, C_NERV_RED, C_TEXT_LIGHT, C_TEXT_MUTED
 )
+import config
+from hal.platform_detector import PlatformDetector
 
 # Linux I2C constants
 I2C_SLAVE_FORCE = 0x0706
@@ -115,21 +117,24 @@ class SystemPerfReader:
 * Arthur: Venom
 * Purpose: Determine valid destination directories for markdown test reports
 * parameter: None -> list of str
-* memo: Ensures reports are written to both project Report/ and board /root/Report/
+* memo: Cross-platform safe: writes to project reports/ and existing Report/ dirs
+*       without creating non-existent dev-host paths on Pi 4 or other boards
 **********************************************************************************/
 """
 def get_target_report_dirs() -> list:
     cur_dir = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.abspath(os.path.join(cur_dir, "..", "..", "..")),
-        "/media/venom/DATA5-ext4/NXP_IMX93/Report",
-        "/root/Report",
-        "/tmp"
-    ]
+    parent_dir = os.path.abspath(os.path.join(cur_dir, "..", "..", ".."))
     valid = []
-    for c in candidates:
-        if os.path.basename(c) != "Report" and os.path.exists(os.path.join(c, "Report")):
-            c = os.path.join(c, "Report")
+
+    # 1. 若上層目錄本身即為 Report/（如開發機或 i.MX93 /root/Report），優先寫入
+    if os.path.basename(parent_dir) == "Report" and os.path.isdir(parent_dir):
+        valid.append(parent_dir)
+    elif os.path.isdir(os.path.join(parent_dir, "Report")):
+        valid.append(os.path.join(parent_dir, "Report"))
+
+    # 2. 專案自有 reports/ 子目錄（跨平台安全，Pi 4 / i.MX93 / PC 皆適用）
+    local_reports = os.path.join(config.BASE_DIR, "reports")
+    for c in (local_reports, "/tmp"):
         try:
             os.makedirs(c, exist_ok=True)
             if c not in valid and os.path.isdir(c):
@@ -165,9 +170,46 @@ class QuantitativeWorker(QThread):
     def cancel(self):
         self._is_cancelled = True
 
+    """
+    /******************************************************************************
+    * Function : _resolve_i2c_dev
+    * Arthur: Venom
+    * Purpose: Resolve active Linux I2C device path across i.MX93 (/dev/i2c-8) and RPi4 (/dev/i2c-1)
+    * parameter: None -> str
+    * memo: Prefers controller.bus.dev_path if configured via CLI --i2c-dev; otherwise PlatformDetector
+    **********************************************************************************/
+    """
+    def _resolve_i2c_dev(self) -> str:
+        if self.controller is not None and getattr(self.controller, "bus", None) is not None:
+            dev = getattr(self.controller.bus, "dev_path", None)
+            if dev:
+                return dev
+        return PlatformDetector.get_default_i2c_dev()
+
+    """
+    /******************************************************************************
+    * Function : _get_host_platform_desc
+    * Arthur: Venom
+    * Purpose: Return human-readable host hardware platform description for reports
+    * parameter: None -> str
+    * memo: Uses PlatformDetector instead of hardcoded NXP i.MX93 strings
+    **********************************************************************************/
+    """
+    def _get_host_platform_desc(self) -> str:
+        p_type = PlatformDetector.detect().value
+        p_model = PlatformDetector.get_model_name()
+        return f"{p_type} ({p_model})" if p_model else p_type
+
     def run(self):
         full_results = {}
-        
+        has_i3c = PlatformDetector.supports_i3c_hardware()
+
+        # 若在無原生 I3C 硬體之平台（如 Raspberry Pi 4）要求 "all"，自動降級僅執行 I2C 壓測
+        effective_mode = self.mode
+        if not has_i3c and effective_mode == "all":
+            self.log_signal.emit(f"[Platform] 偵測到 {self._get_host_platform_desc()} 無原生 I3C Master，自動切換為純 Legacy I2C 500 次壓測。")
+            effective_mode = "i2c"
+
         # 暫停常規輪詢以避免匯流排競爭
         if self.controller and self.controller.is_running:
             self.log_signal.emit("[System] 暫停常規 20Hz 遙測輪詢，全速移交定量壓測引擎...")
@@ -175,23 +217,29 @@ class QuantitativeWorker(QThread):
             time.sleep(0.1)
 
         try:
-            if self.mode in ["all", "i3c"]:
-                i3c_res = self._run_i3c_500(500)
-                full_results["i3c"] = i3c_res
-                self._save_i3c_report(i3c_res)
-                self.stage_done_signal.emit("i3c", i3c_res)
-                if self._is_cancelled:
-                    return
+            if effective_mode in ["all", "i3c"]:
+                if not has_i3c:
+                    self.log_signal.emit("⚠️ [I3C] 當前平台不支援原生 MIPI I3C (/sys/kernel/i3c_tool 不存在)，略過 I3C 壓測。")
+                else:
+                    i3c_res = self._run_i3c_500(500)
+                    full_results["i3c"] = i3c_res
+                    self._save_i3c_report(i3c_res)
+                    self.stage_done_signal.emit("i3c", i3c_res)
+                    if self._is_cancelled:
+                        return
 
-            if self.mode in ["all", "transition"]:
-                trans_res = self._run_transition()
-                full_results["transition"] = trans_res
-                self._save_transition_report(trans_res)
-                self.stage_done_signal.emit("transition", trans_res)
-                if self._is_cancelled:
-                    return
+            if effective_mode in ["all", "transition"]:
+                if not has_i3c:
+                    self.log_signal.emit("⚠️ [Handover] 當前平台不支援原生 MIPI I3C，略過 RSTDAA 換軌驗證。")
+                else:
+                    trans_res = self._run_transition()
+                    full_results["transition"] = trans_res
+                    self._save_transition_report(trans_res)
+                    self.stage_done_signal.emit("transition", trans_res)
+                    if self._is_cancelled:
+                        return
 
-            if self.mode in ["all", "i2c"]:
+            if effective_mode in ["all", "i2c"]:
                 i2c_res = self._run_i2c_500(500)
                 full_results["i2c"] = i2c_res
                 self._save_i2c_report(i2c_res)
@@ -382,11 +430,12 @@ class QuantitativeWorker(QThread):
     def _run_transition(self) -> dict:
         self.log_signal.emit("🔄 [Phase 2] 執行零跳線模式動態轉換: MIPI I3C ➔ Legacy I2C 400kHz...")
         node_rstdaa = "/sys/kernel/i3c_tool/send_rstdaa"
-        i2c_dev = "/dev/i2c-8"
-        i2c_addr = 0x50
+        # 動態解析跨平台 I2C 節點，僅於 i.MX93 (/dev/i2c-8) 補註冊 dummy 0x50
+        i2c_dev = self._resolve_i2c_dev()
+        i2c_addr = getattr(getattr(self.controller, "bus", None), "target_addr", config.DEFAULT_I2C_ADDR)
 
-        # 確保 dummy 0x50 節點已註冊
-        if not os.path.exists("/sys/bus/i2c/devices/8-0050") and os.path.exists("/sys/bus/i2c/devices/i2c-8/new_device"):
+        # 確保 i.MX93 dummy 0x50 節點已註冊
+        if "i2c-8" in i2c_dev and not os.path.exists("/sys/bus/i2c/devices/8-0050") and os.path.exists("/sys/bus/i2c/devices/i2c-8/new_device"):
             try:
                 with open("/sys/bus/i2c/devices/i2c-8/new_device", "w") as f:
                     f.write("dummy 0x50\n")
@@ -492,16 +541,46 @@ class QuantitativeWorker(QThread):
     * Arthur: Venom
     * Purpose: Execute 500-cycle closed-loop Legacy I2C 400kHz @ 0x50 read/write test
     * parameter: cycles: int -> dict
-    * memo: Uses atomic repeated start I2C_RDWR ioctl, tracks latencies, CPU% and RES MB
+    * memo: Cross-platform I2C (/dev/i2c-1 on Pi4, /dev/i2c-8 on i.MX93) via I2C_RDWR ioctl
     **********************************************************************************/
     """
     def _run_i2c_500(self, cycles=500) -> dict:
-        self.log_signal.emit(f"🚀 [Phase 3] 啟動 Legacy I2C 400kHz {cycles} 次定量讀寫壓測...")
-        i2c_dev = "/dev/i2c-8"
-        i2c_addr = 0x50
+        # 依平台動態解析 I2C 裝置節點（Pi 4 為 /dev/i2c-1，i.MX93 為 /dev/i2c-8）
+        i2c_dev = self._resolve_i2c_dev()
+        i2c_addr = getattr(getattr(self.controller, "bus", None), "target_addr", config.DEFAULT_I2C_ADDR)
+        host_desc = self._get_host_platform_desc()
+        self.log_signal.emit(f"🚀 [Phase 3] 啟動 Legacy I2C 400kHz ({i2c_dev} @ 0x{i2c_addr:02X}) {cycles} 次定量讀寫壓測...")
 
-        fd = os.open(i2c_dev, os.O_RDWR)
-        fcntl.ioctl(fd, I2C_SLAVE_FORCE, i2c_addr)
+        try:
+            fd = os.open(i2c_dev, os.O_RDWR)
+            fcntl.ioctl(fd, I2C_SLAVE_FORCE, i2c_addr)
+        except Exception as e:
+            self.log_signal.emit(f"❌ [I2C] 無法開啟 {i2c_dev}: {e}")
+            return {
+                "mode": f"Legacy I2C ({i2c_dev} @ 0x{i2c_addr:02X})",
+                "i2c_dev": i2c_dev,
+                "host_platform": host_desc,
+                "target_cycles": cycles,
+                "completed_cycles": 0,
+                "packet_loss": cycles,
+                "bit_flips": 0,
+                "success_rate": "0.000%",
+                "total_time_s": 0.0,
+                "throughput_hz": 0.0,
+                "latency_min_ms": 0.0,
+                "latency_avg_ms": 0.0,
+                "latency_max_ms": 0.0,
+                "latency_stddev_ms": 0.0,
+                "cpu_avg_pct": 0.0,
+                "cpu_max_pct": 0.0,
+                "res_start_mb": 0.0,
+                "res_end_mb": 0.0,
+                "res_delta_mb": 0.0,
+                "res_peak_mb": 0.0,
+                "free_ram_mb": 0.0,
+                "error": str(e),
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S CST")
+            }
 
         wbuf_00 = ctypes.create_string_buffer(b"\x00")
         rbuf_00 = ctypes.create_string_buffer(16)
@@ -593,7 +672,9 @@ class QuantitativeWorker(QThread):
         free_ram_end = free_ram_samples[-1] if free_ram_samples else free_cur
 
         res = {
-            "mode": "Legacy I2C (400kHz Fast Mode @ 0x50)",
+            "mode": f"Legacy I2C (400kHz @ {i2c_dev} / 0x{i2c_addr:02X})",
+            "i2c_dev": i2c_dev,
+            "host_platform": host_desc,
             "target_cycles": cycles,
             "completed_cycles": len(latencies),
             "packet_loss": packet_loss,
@@ -759,18 +840,20 @@ class QuantitativeWorker(QThread):
     **********************************************************************************/
     """
     def _save_i2c_report(self, data: dict):
-        report_content = f"""# ELSFP 模組 Legacy I2C (400kHz) PyQt5 GUI 500 次定量壓測報告 (100% PASS)
+        host_platform = data.get("host_platform", self._get_host_platform_desc())
+        i2c_dev = data.get("i2c_dev", self._resolve_i2c_dev())
+        report_content = f"""# ELSFP 模組 Legacy I2C (400kHz) PyQt5 GUI 500 次定量壓測報告
 
-* **報告編號**：GIS-CPO-ELSFP-REPORT-20261128-GUI-I2C500
-* **測試代號**：PyQt5 GUI Batch Test - Phase 3 (Legacy I2C 400kHz Fast Mode 500 Cycles)
+* **報告編號**：GIS-CPO-ELSFP-REPORT-GUI-I2C500
+* **測試代號**：PyQt5 GUI Batch Test - Legacy I2C 400kHz Fast Mode 500 Cycles
 * **測試時間**：{data.get('timestamp', datetime.now().strftime('%Y-%m-%d %H:%M:%S CST'))}
 * **測試架構**：
-  * **主控端 (Host)**：NXP i.MX93 FRDM (11X11 NEO) @ IP `192.168.1.2`
+  * **主控端 (Host)**：{host_platform}
   * **受控從屬端 (Target)**：STM32H533RET6 (Legacy I2C Slave @ 0x50)
   * **執行工具**：PyQt5 Tactical GUI Host Simulator (`gis_elsfp_host_simulator`) - `TabStressTestWidget`
   * **匯流排模式**：Legacy I2C 400kHz Fast Mode (Open-Drain) @ 從機地址 `0x50`
-  * **底層通訊驅動**：Linux `/dev/i2c-8` (原子 Repeated Start `I2C_RDWR` ioctl `0x0707`)
-* **測試結論**：**100% PASS (零掉包、零誤碼、CPU/RAM 零洩漏、PyQt5 介面動態即時渲染通過)**
+  * **底層通訊驅動**：Linux `{i2c_dev}` (原子 Repeated Start `I2C_RDWR` ioctl `0x0707`)
+* **測試結論**：成功率 **{data.get('success_rate', '0.000%')}** (掉包 {data.get('packet_loss', 0)} 次、位元反轉 {data.get('bit_flips', 0)} 次)
 
 ---
 
@@ -865,47 +948,59 @@ class TabStressTestWidget(QWidget):
         h_lay = QHBoxLayout(header)
         h_lay.setContentsMargins(10, 6, 10, 6)
 
-        title_lbl = QLabel("NERV BATCH TEST STATION // 500 次定量壓測與動態換軌分析儀")
-        title_lbl.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 13px; letter-spacing: 1px;")
+        title_lbl = QLabel("NERV BATCH TEST STATION // 500 次定量壓測與換軌")
+        title_lbl.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 17px; letter-spacing: 0.5px;")
         h_lay.addWidget(title_lbl)
         h_lay.addStretch(1)
 
-        self.lbl_status = QLabel("STATUS: STANDBY (READY TO TEST)")
-        self.lbl_status.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 11px;")
+        self.has_i3c = PlatformDetector.supports_i3c_hardware()
+        default_i2c_dev = PlatformDetector.get_default_i2c_dev()
+
+        self.lbl_status = QLabel(
+            "STATUS: STANDBY (READY)" if self.has_i3c
+            else f"STATUS: I2C ONLY ({default_i2c_dev})"
+        )
+        self.lbl_status.setStyleSheet(f"color: {C_CYAN}; font-weight: bold; font-size: 15px;")
         h_lay.addWidget(self.lbl_status)
         layout.addWidget(header)
 
-        # 2. Controls & Actions
+        # 2. Controls & Actions (精簡按鈕文字避免 Tab 4 撐寬整體 QTabWidget 最小寬度)
         ctrl_frame = QFrame()
         ctrl_frame.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px;")
         c_lay = QHBoxLayout(ctrl_frame)
-        c_lay.setContentsMargins(10, 8, 10, 8)
-        c_lay.setSpacing(8)
+        c_lay.setContentsMargins(8, 6, 8, 6)
+        c_lay.setSpacing(6)
 
-        self.btn_run_all = QPushButton("🚀 執行完整驗證序列 (I3C 500次 ➔ 換軌 ➔ I2C 500次)")
-        self.btn_run_all.setStyleSheet(f"background-color: #332005; color: {C_NERV_AMBER}; border: 1px solid {C_NERV_AMBER}; border-radius: 3px; padding: 7px 14px; font-weight: bold;")
+        self.btn_run_all = QPushButton("完整序列 (I3C➔換軌➔I2C)")
+        self.btn_run_all.setStyleSheet(f"background-color: #332005; color: {C_NERV_AMBER}; border: 1px solid {C_NERV_AMBER}; border-radius: 3px; padding: 7px 10px; font-weight: bold; font-size: 14px;")
         self.btn_run_all.clicked.connect(lambda: self.start_test("all"))
         c_lay.addWidget(self.btn_run_all)
 
-        self.btn_run_i3c = QPushButton("⚡ 單測 I3C 500次")
-        self.btn_run_i3c.setStyleSheet(f"background-color: #172236; color: {C_CYAN}; border: 1px solid {C_CYAN}; border-radius: 3px; padding: 7px 12px; font-weight: bold;")
+        self.btn_run_i3c = QPushButton("I3C 500次")
+        self.btn_run_i3c.setStyleSheet(f"background-color: #172236; color: {C_CYAN}; border: 1px solid {C_CYAN}; border-radius: 3px; padding: 7px 10px; font-weight: bold; font-size: 14px;")
         self.btn_run_i3c.clicked.connect(lambda: self.start_test("i3c"))
         c_lay.addWidget(self.btn_run_i3c)
 
-        self.btn_transition = QPushButton("🔄 執行 0x7E 換軌")
-        self.btn_transition.setStyleSheet(f"background-color: #172236; color: {C_GREEN}; border: 1px solid {C_GREEN}; border-radius: 3px; padding: 7px 12px; font-weight: bold;")
+        self.btn_transition = QPushButton("0x7E 換軌")
+        self.btn_transition.setStyleSheet(f"background-color: #172236; color: {C_GREEN}; border: 1px solid {C_GREEN}; border-radius: 3px; padding: 7px 10px; font-weight: bold; font-size: 14px;")
         self.btn_transition.clicked.connect(lambda: self.start_test("transition"))
         c_lay.addWidget(self.btn_transition)
 
-        self.btn_run_i2c = QPushButton("⚡ 單測 I2C 500次")
-        self.btn_run_i2c.setStyleSheet(f"background-color: #172236; color: {C_CYAN}; border: 1px solid {C_CYAN}; border-radius: 3px; padding: 7px 12px; font-weight: bold;")
+        self.btn_run_i2c = QPushButton(f"I2C 500次 ({default_i2c_dev})")
+        self.btn_run_i2c.setStyleSheet(f"background-color: #172236; color: {C_CYAN}; border: 1px solid {C_CYAN}; border-radius: 3px; padding: 7px 10px; font-weight: bold; font-size: 14px;")
         self.btn_run_i2c.clicked.connect(lambda: self.start_test("i2c"))
         c_lay.addWidget(self.btn_run_i2c)
 
+        # 非 I3C 硬體平台（如 Raspberry Pi 4）停用 I3C 與 0x7E 換軌按鈕，保留原生 I2C 500次壓測
+        if not self.has_i3c:
+            for btn in (self.btn_run_all, self.btn_run_i3c, self.btn_transition):
+                btn.setEnabled(False)
+                btn.setToolTip("此功能需 NXP i.MX93 MIPI I3C Master 硬體支援；目前平台請使用單測 I2C 500次")
+
         c_lay.addStretch(1)
 
-        self.btn_cancel = QPushButton("⏹️ 停止測試")
-        self.btn_cancel.setStyleSheet(f"background-color: #3D0A0A; color: {C_NERV_RED}; border: 1px solid {C_NERV_RED}; border-radius: 3px; padding: 7px 12px; font-weight: bold;")
+        self.btn_cancel = QPushButton("停止")
+        self.btn_cancel.setStyleSheet(f"background-color: #3D0A0A; color: {C_NERV_RED}; border: 1px solid {C_NERV_RED}; border-radius: 3px; padding: 7px 12px; font-weight: bold; font-size: 14px;")
         self.btn_cancel.clicked.connect(self.cancel_test)
         self.btn_cancel.setEnabled(False)
         c_lay.addWidget(self.btn_cancel)
@@ -916,25 +1011,25 @@ class TabStressTestWidget(QWidget):
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 500)
         self.progress_bar.setValue(0)
-        self.progress_bar.setFixedHeight(18)
+        self.progress_bar.setFixedHeight(32)
         self.progress_bar.setTextVisible(True)
         self.progress_bar.setFormat("進度: %v / %m 次 (%p%)")
         layout.addWidget(self.progress_bar)
 
         # 4. KPI Summary Dashboard Cards (5x2 Grid including CPU and Memory)
         kpi_grid = QGridLayout()
-        kpi_grid.setSpacing(8)
+        kpi_grid.setSpacing(10)
 
         def make_kpi(label, default_val, color=C_CYAN):
             box = QFrame()
-            box.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 4px;")
+            box.setStyleSheet(f"background-color: {C_BG_CARD}; border: 1px solid {C_BORDER}; border-radius: 4px; padding: 6px;")
             b_lay = QVBoxLayout(box)
-            b_lay.setContentsMargins(6, 4, 6, 4)
-            b_lay.setSpacing(2)
+            b_lay.setContentsMargins(8, 6, 8, 6)
+            b_lay.setSpacing(4)
             lbl = QLabel(label)
-            lbl.setStyleSheet(f"color: {C_TEXT_MUTED}; font-size: 9px; font-weight: bold;")
+            lbl.setStyleSheet(f"color: {C_TEXT_MUTED}; font-size: 14px; font-weight: bold;")
             val = QLabel(default_val)
-            val.setStyleSheet(f"color: {color}; font-size: 13px; font-weight: bold;")
+            val.setStyleSheet(f"color: {color}; font-size: 22px; font-weight: bold;")
             val.setAlignment(Qt.AlignCenter)
             b_lay.addWidget(lbl)
             b_lay.addWidget(val)
@@ -968,13 +1063,13 @@ class TabStressTestWidget(QWidget):
 
         # 5. Live Console Log Terminal
         log_box = QGroupBox("戰術執行終端輸出日誌 [LIVE EXECUTION TELEMETRY]")
-        log_box.setStyleSheet(f"QGroupBox {{ color: {C_NERV_AMBER}; font-weight: bold; font-size: 10px; border: 1px solid {C_BORDER}; border-radius: 4px; margin-top: 6px; padding-top: 10px; }}")
+        log_box.setStyleSheet(f"QGroupBox {{ color: {C_NERV_AMBER}; font-weight: bold; font-size: 16px; border: 1px solid {C_BORDER}; border-radius: 4px; margin-top: 10px; padding-top: 14px; }}")
         l_lay = QVBoxLayout(log_box)
-        l_lay.setContentsMargins(6, 6, 6, 6)
+        l_lay.setContentsMargins(8, 8, 8, 8)
 
         self.txt_log = QTextEdit()
         self.txt_log.setReadOnly(True)
-        self.txt_log.setStyleSheet(f"background-color: #06090F; color: {C_TEXT_LIGHT}; border: 1px solid {C_BORDER}; font-family: monospace; font-size: 9px;")
+        self.txt_log.setStyleSheet(f"background-color: #06090F; color: {C_TEXT_LIGHT}; border: 1px solid {C_BORDER}; font-family: 'DejaVu Sans Mono', monospace; font-size: 16px;")
         l_lay.addWidget(self.txt_log)
 
         layout.addWidget(log_box, stretch=1)
@@ -1094,11 +1189,12 @@ class TabStressTestWidget(QWidget):
     **********************************************************************************/
     """
     def _on_all_done(self, full_results):
-        self.lbl_status.setText("STATUS: ALL TESTS COMPLETED (PASS)")
+        self.lbl_status.setText("STATUS: ALL TESTS COMPLETED")
         self.lbl_status.setStyleSheet(f"color: {C_GREEN}; font-weight: bold; font-size: 11px;")
-        self.btn_run_all.setEnabled(True)
-        self.btn_run_i3c.setEnabled(True)
-        self.btn_transition.setEnabled(True)
+        # 依平台硬體能力重新啟用對應按鈕（非 I3C 平台維持停用 I3C 相關按鈕）
+        self.btn_run_all.setEnabled(self.has_i3c)
+        self.btn_run_i3c.setEnabled(self.has_i3c)
+        self.btn_transition.setEnabled(self.has_i3c)
         self.btn_run_i2c.setEnabled(True)
         self.btn_cancel.setEnabled(False)
-        self.append_log("🏁 [全案結案] 所有定量測試與動態換軌序列圓滿成功 (100% PASS)！")
+        self.append_log("🏁 [壓測結案] 指定定量測試序列執行完成！")

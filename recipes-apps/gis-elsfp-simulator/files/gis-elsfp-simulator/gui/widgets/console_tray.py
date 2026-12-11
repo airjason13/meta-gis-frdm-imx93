@@ -45,28 +45,28 @@ class ConsoleTrayWidget(QFrame):
         layout.setContentsMargins(6, 4, 6, 4)
         layout.setSpacing(4)
 
-        # Control Bar
+        # Control Bar (放大字體並移除易於嵌入式端變方塊之彩色 Emoji)
         top_bar = QHBoxLayout()
-        c_title = QLabel("📟 REUSABLE DEBUG CONSOLE & BUS LOG VIEWER")
-        c_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 10px;")
+        c_title = QLabel("[CONSOLE] REUSABLE DEBUG CONSOLE & BUS LOG VIEWER")
+        c_title.setStyleSheet(f"color: {C_NERV_AMBER}; font-weight: bold; font-size: 16px;")
         top_bar.addWidget(c_title)
         top_bar.addStretch(1)
 
         self.filter_buttons = {}
         for lvl in ["ALL", "DEBUG", "INFO", "WARN", "ERROR"]:
             btn = QPushButton(lvl)
-            btn.setStyleSheet(f"background: #101624; color: {C_CYAN}; border: 1px solid {C_BORDER}; font-size: 9px; padding: 2px 6px;")
+            btn.setStyleSheet(f"background: #101624; color: {C_CYAN}; border: 1px solid {C_BORDER}; font-size: 14px; padding: 4px 10px;")
             btn.clicked.connect(lambda checked, l=lvl: self._set_filter(l))
             top_bar.addWidget(btn)
             self.filter_buttons[lvl] = btn
 
         btn_clear = QPushButton("CLEAR")
-        btn_clear.setStyleSheet(f"background: #101624; color: #8A9BA8; border: 1px solid {C_BORDER}; font-size: 9px; padding: 2px 6px;")
+        btn_clear.setStyleSheet(f"background: #101624; color: #8A9BA8; border: 1px solid {C_BORDER}; font-size: 14px; padding: 4px 10px;")
         btn_clear.clicked.connect(self._clear_logs)
         top_bar.addWidget(btn_clear)
 
-        btn_export = QPushButton("💾 EXPORT LOG")
-        btn_export.setStyleSheet(f"background: #2D1A04; color: {C_NERV_AMBER}; border: 1px solid {C_NERV_AMBER}; font-size: 9px; padding: 2px 8px; font-weight: bold;")
+        btn_export = QPushButton("EXPORT LOG")
+        btn_export.setStyleSheet(f"background: #2D1A04; color: {C_NERV_AMBER}; border: 1px solid {C_NERV_AMBER}; font-size: 14px; padding: 4px 12px; font-weight: bold;")
         btn_export.clicked.connect(self._export_log)
         top_bar.addWidget(btn_export)
 
@@ -75,8 +75,9 @@ class ConsoleTrayWidget(QFrame):
         # Text Console
         self.text_edit = QTextEdit()
         self.text_edit.setReadOnly(True)
-        self.text_edit.setMaximumHeight(80)
-        self.text_edit.setStyleSheet(f"background: #080B12; color: {C_TEXT_LIGHT}; border: 1px solid {C_BORDER}; font-family: monospace; font-size: 9px;")
+        self.text_edit.setMinimumHeight(70)
+        self.text_edit.setMaximumHeight(110)
+        self.text_edit.setStyleSheet(f"background: #080B12; color: {C_TEXT_LIGHT}; border: 1px solid {C_BORDER}; font-family: 'DejaVu Sans Mono', monospace; font-size: 15px;")
         layout.addWidget(self.text_edit)
 
         # 連接日誌信號發射器
@@ -114,9 +115,9 @@ class ConsoleTrayWidget(QFrame):
         self.current_filter = lvl
         for k, btn in self.filter_buttons.items():
             if k == lvl:
-                btn.setStyleSheet(f"background: #1E3A5F; color: #FFFFFF; border: 1px solid {C_CYAN}; font-size: 9px; padding: 2px 6px; font-weight: bold;")
+                btn.setStyleSheet(f"background: #1E3A5F; color: #FFFFFF; border: 1px solid {C_CYAN}; font-size: 14px; padding: 4px 10px; font-weight: bold;")
             else:
-                btn.setStyleSheet(f"background: #101624; color: {C_CYAN}; border: 1px solid {C_BORDER}; font-size: 9px; padding: 2px 6px;")
+                btn.setStyleSheet(f"background: #101624; color: {C_CYAN}; border: 1px solid {C_BORDER}; font-size: 14px; padding: 4px 10px;")
 
         self.text_edit.clear()
         for ts, l, msg in self.log_entries:
