@@ -21,6 +21,7 @@ IMAGE_BOOT_FILES:append = " imx93-gis-frdm-dsi.dtb \
                             imx93-gis-sdmb-jbd4040-neo.dtb \
                             imx93-gis-frdm-jbd4040.dtb \
                             imx93-gis-frdm-jbd4040-160.dtb \
+                            imx93-gis-sdmb-jbd2520.dtb \
                            "
 SYSTEMD_AUTO_ENABLE:pn-psplash-systemd = " disable "
 SYSTEMD_AUTO_ENABLE:pn-psplash-default = " disable "
@@ -89,15 +90,15 @@ IMAGE_INSTALL_PKCS11TOOL = ""
 IMAGE_INSTALL_PKCS11TOOL:mx8-nxp-bsp = "opensc pkcs11-provider"
 IMAGE_INSTALL_PKCS11TOOL:mx9-nxp-bsp = "opensc pkcs11-provider"
 
-# 每次編譯動態取得當前時間戳記 (月日小時分: MMDDhhmm，24小時制)
-BUILD_TIMESTAMP_SSID = "${@time.strftime('%m%d%H%M', time.localtime())}"
+# 每次編譯動態取得當前編譯日期 (月日: MMDD)，搭配開機時 hostapd_uap0.sh 附加 uap0 MAC 後 4 碼組成 SSID
+BUILD_TIMESTAMP_SSID = "${@time.strftime('%m%d', time.localtime())}"
 
 update_uap0_ssid() {
     CONF_FILE="${IMAGE_ROOTFS}/etc/uap0_hostapd.conf"
     if [ -f "$CONF_FILE" ]; then
         sed -i "s/^ssid=.*/ssid=GiS_AR_${BUILD_TIMESTAMP_SSID}/" "$CONF_FILE"
         echo "${BUILD_TIMESTAMP_SSID}" > ${IMAGE_ROOTFS}/etc/build_timestamp
-        bbnote "Initialized uap0 SSID to GiS_AR_${BUILD_TIMESTAMP_SSID} and saved /etc/build_timestamp"
+        bbnote "Initialized uap0 SSID base to GiS_AR_${BUILD_TIMESTAMP_SSID} and saved /etc/build_timestamp (MMDD)"
     fi
 }
 
