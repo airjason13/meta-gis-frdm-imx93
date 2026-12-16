@@ -1,0 +1,51 @@
+#!/bin/sh
+# Automatically invoked by gis-crash-dump@<unit>.service on service failure.
+# Captures volatile journal + dmesg tail to SD card with rate limiting and file rotation.
+
+UNIT="${1:-unknown}"
+CRASH_DIR="${AR_CRASH_LOG_DIR:-/root/crash_logs}"
+COOLDOWN_SEC="${GIS_CRASH_DUMP_COOLDOWN:-60}"
+MAX_FILES="${GIS_CRASH_DUMP_MAX_FILES:-10}"
+
+SAFE_UNIT=$(printf '%s' "$UNIT" | tr -c 'A-Za-z0-9._-' '_')
+STAMP_FILE="/tmp/gis-crash-dump-${SAFE_UNIT}.stamp"
+NOW_EPOCH=$(date +%s)
+
+# Cooldown guard to protect SD card during rapid crash-restart loops
+if [ -f "$STAMP_FILE" ]; then
+    LAST_EPOCH=$(cat "$STAMP_FILE" 2>/dev/null || echo 0)
+    ELAPSED=$((NOW_EPOCH - LAST_EPOCH))
+    if [ "$ELAPSED" -lt "$COOLDOWN_SEC" ]; then
+        exit 0
+    fi
+fi
+printf '%s\n' "$NOW_EPOCH" > "$STAMP_FILE"
+
+mkdir -p "$CRASH_DIR" || exit 0
+TS=$(date +%Y%m%d_%H%M%S)
+OUT_FILE="${CRASH_DIR}/service_${SAFE_UNIT}_${TS}.log"
+
+{
+    echo "============================================================"
+    echo "GIS SERVICE CRASH DUMP"
+    echo "Timestamp : $(date '+%Y-%m-%d %H:%M:%S %z')"
+    echo "Unit      : ${UNIT}"
+    echo "Uptime    : $(uptime 2>/dev/null || true)"
+    echo "============================================================"
+    echo ""
+    echo "--- systemctl status ${UNIT} ---"
+    systemctl status --no-pager "$UNIT" 2>&1 || true
+    echo ""
+    echo "--- journalctl -u ${UNIT} (last 500 lines) ---"
+    journalctl -u "$UNIT" -n 500 --no-pager 2>&1 || true
+    echo ""
+    echo "--- dmesg (last 100 lines) ---"
+    (dmesg -T 2>/dev/null || dmesg 2>/dev/null) | tail -n 100 || true
+} > "$OUT_FILE"
+
+# Keep only the latest MAX_FILES service crash logs
+ls -1t "${CRASH_DIR}"/service_*.log 2>/dev/null | awk -v keep="$MAX_FILES" 'NR > keep' | while IFS= read -r old_file; do
+    rm -f "$old_file"
+done
+
+exit 0

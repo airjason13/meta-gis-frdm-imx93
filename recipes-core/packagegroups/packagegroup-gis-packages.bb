@@ -89,6 +89,7 @@ RDEPENDS:${PN} = " \
     pipewire-media-session \
     alsa-utils \
     i3c-tool \
+    gis-log-tools \
 "
 
 # DemuraCore (pyARGlassesDemo) runtime GStreamer plugin build dependencies (pkg-config + gcc -> libgstdemura.so)

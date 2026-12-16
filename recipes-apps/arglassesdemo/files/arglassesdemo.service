@@ -1,12 +1,19 @@
 [Unit]
 Description=python AR Glasses Demo app
 After=weston.service
+OnFailure=gis-crash-dump@%n.service
 
 [Service]
-user=root
+User=root
 Environment="WAYLAND_DISPLAY=/run/wayland-0"
+Environment="PYTHONUNBUFFERED=1"
+Environment="AR_LOG_LEVEL=INFO"
+Environment="AR_LOG_TO_FILE=0"
+Environment="AR_CRASH_LOG_DIR=/root/crash_logs"
 Type=exec
 ExecStart=/usr/bin/run_pyARGlassesDemo.sh
+StandardOutput=journal
+StandardError=journal
 KillMode=mixed
 Restart=on-failure
 

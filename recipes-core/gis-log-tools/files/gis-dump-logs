@@ -1,0 +1,87 @@
+#!/bin/sh
+# Manual on-demand log capture tool for GIS i.MX93 AR Glasses.
+# Triggers SIGUSR1 on all running AR Python apps to flush in-memory DEBUG ring buffers
+# into tmpfs, collects volatile journald + dmesg + crash_logs, and writes a single
+# compressed archive to SD card.
+#
+# Usage: gis-dump-logs [output_dir]
+
+set -eu
+
+OUT_DIR="${1:-/root/log_dumps}"
+CRASH_DIR="${AR_CRASH_LOG_DIR:-/root/crash_logs}"
+RING_DIR="${AR_RING_SNAPSHOT_DIR:-/tmp/ar_ring_dumps}"
+MAX_ARCHIVES="${GIS_LOG_DUMP_MAX_ARCHIVES:-5}"
+
+SERVICES="arglassesdemo.service arsysapp.service flaskmediafilemanager.service lightengine.service armessageserver.service"
+EXTRA_SERVICES="weston.service"
+
+TS=$(date +%Y%m%d_%H%M%S)
+STAGE_DIR="/tmp/gis_log_bundle_${TS}"
+ARCHIVE_PATH="${OUT_DIR}/gis_logs_${TS}.tar.gz"
+
+cleanup() {
+    rm -rf "$STAGE_DIR"
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$STAGE_DIR/ring_buffers" "$STAGE_DIR/journal" "$OUT_DIR"
+
+# 1. Trigger in-memory DEBUG ring buffer snapshot (to tmpfs) on each active AR service
+rm -rf "$RING_DIR"
+mkdir -p "$RING_DIR"
+for svc in $SERVICES; do
+    if systemctl is-active --quiet "$svc" 2>/dev/null; then
+        systemctl kill -s USR1 --kill-who=main "$svc" 2>/dev/null || true
+    fi
+done
+sleep 1
+
+if [ -d "$RING_DIR" ]; then
+    cp -a "$RING_DIR"/. "$STAGE_DIR/ring_buffers/" 2>/dev/null || true
+fi
+
+# 2. Export volatile journal logs per service
+for svc in $SERVICES $EXTRA_SERVICES; do
+    journalctl -u "$svc" -n 2000 --no-pager > "$STAGE_DIR/journal/${svc}.log" 2>&1 || true
+done
+journalctl -n 2000 --no-pager > "$STAGE_DIR/journal/system_tail.log" 2>&1 || true
+
+# 3. Capture kernel dmesg and system health snapshot
+(dmesg -T 2>/dev/null || dmesg 2>/dev/null || true) > "$STAGE_DIR/dmesg.log"
+{
+    echo "=== Date ==="
+    date '+%Y-%m-%d %H:%M:%S %z'
+    echo ""
+    echo "=== Uptime ==="
+    uptime || true
+    echo ""
+    echo "=== Disk Usage ==="
+    df -h || true
+    echo ""
+    echo "=== Mounts ==="
+    mount || true
+    echo ""
+    echo "=== Memory ==="
+    free -m || true
+    echo ""
+    echo "=== Failed Services ==="
+    systemctl --failed --no-pager || true
+} > "$STAGE_DIR/system_state.txt" 2>&1
+
+# 4. Include existing persistent crash logs if any
+if [ -d "$CRASH_DIR" ]; then
+    mkdir -p "$STAGE_DIR/crash_logs"
+    cp -a "$CRASH_DIR"/. "$STAGE_DIR/crash_logs/" 2>/dev/null || true
+fi
+
+# 5. Compress into a single tarball on SD card
+tar -czf "$ARCHIVE_PATH" -C /tmp "gis_log_bundle_${TS}"
+
+# 6. Prune old archives to avoid filling SD card
+ls -1t "${OUT_DIR}"/gis_logs_*.tar.gz 2>/dev/null | awk -v keep="$MAX_ARCHIVES" 'NR > keep' | while IFS= read -r old_tar; do
+    rm -f "$old_tar"
+done
+
+echo "Saved log bundle: ${ARCHIVE_PATH}"
+ls -lh "$ARCHIVE_PATH"

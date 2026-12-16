@@ -1,6 +1,4 @@
 #!/bin/sh
 
-
 cd /root/pyFlaskMediaFileManager/
-python3 flaskmediafilemanager.py
-
+exec python3 flaskmediafilemanager.py

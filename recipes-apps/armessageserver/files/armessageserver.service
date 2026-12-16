@@ -1,13 +1,21 @@
 [Unit]
 Description=python AR Glasses Message Server app
-After=dbus.service 
+After=dbus.service
+OnFailure=gis-crash-dump@%n.service
 
 [Service]
 Type=exec
 ExecStart=/usr/bin/run_pyMessageServer.sh
+StandardOutput=journal
+StandardError=journal
 KillMode=mixed
 Restart=on-failure
 Environment="TERM=xterm-256color"
 Environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/0/bus"
+Environment="PYTHONUNBUFFERED=1"
+Environment="AR_LOG_LEVEL=INFO"
+Environment="AR_LOG_TO_FILE=0"
+Environment="AR_CRASH_LOG_DIR=/root/crash_logs"
+
 [Install]
 WantedBy=graphical.target

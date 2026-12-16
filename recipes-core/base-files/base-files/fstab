@@ -1,0 +1,11 @@
+# GIS i.MX93 fstab - SD card wear protection enabled
+# - noatime: suppress metadata writes on file reads
+# - commit=60: batch ext4 journal commits to reduce write amplification
+# - /run, /var/volatile, /tmp mounted as bounded tmpfs in RAM
+
+/dev/root            /                    auto       defaults,noatime,commit=60           1  1
+proc                 /proc                proc       defaults                             0  0
+devpts               /dev/pts             devpts     mode=0620,ptmxmode=0666,gid=5        0  0
+tmpfs                /run                 tmpfs      mode=0755,nodev,nosuid,strictatime   0  0
+tmpfs                /var/volatile        tmpfs      defaults,size=64M                    0  0
+tmpfs                /tmp                 tmpfs      defaults,nosuid,nodev,size=128M      0  0

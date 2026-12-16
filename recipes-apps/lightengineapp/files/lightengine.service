@@ -1,9 +1,16 @@
 [Unit]
 Description=python light engine app
+OnFailure=gis-crash-dump@%n.service
 
 [Service]
+Environment="PYTHONUNBUFFERED=1"
+Environment="AR_LOG_LEVEL=INFO"
+Environment="AR_LOG_TO_FILE=0"
+Environment="AR_CRASH_LOG_DIR=/root/crash_logs"
 Type=exec
 ExecStart=/usr/bin/run_pyLightEngineApp.sh
+StandardOutput=journal
+StandardError=journal
 KillMode=mixed
 Restart=on-failure
 
